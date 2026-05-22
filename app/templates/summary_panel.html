@@ -1,0 +1,46 @@
+<div class="summary-box">
+  <div class="summary-header">
+    <h2>
+      {{ title }}
+      {% if truncated %}<span class="badge" title="Article was truncated to the first {{ chunk_count }} chunks">⚠ truncated</span>{% endif %}
+    </h2>
+    <div class="summary-meta">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <a href="{{ source_url }}" target="_blank" rel="noopener">{{ source_url }}</a>
+      <span>&middot;</span>
+      <span class="chunk-badge">{{ chunk_count }} chunks indexed</span>
+    </div>
+  </div>
+  <div class="summary-body">{{ summary }}</div>
+
+  <div class="chat-divider">
+    <span class="chat-label">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      Ask a question
+    </span>
+  </div>
+
+  <div id="chat-log">
+    <div class="chat-empty">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      Ask anything about this article — all answers are grounded in the retrieved content.
+    </div>
+  </div>
+
+  <form id="chat-form"
+        hx-post="/chat"
+        hx-target="#chat-log"
+        hx-swap="beforeend"
+        hx-on::after-request="this.reset(); var log=document.getElementById('chat-log'); var emp=log.querySelector('.chat-empty'); if(emp) emp.remove(); log.scrollTop=log.scrollHeight;"
+        hx-indicator="#chat-form"
+        hx-disabled-elt="find button">
+    <input type="hidden" name="article_id" value="{{ article_id }}" />
+    <div class="chat-input-row">
+      <input type="text" name="question" placeholder="Ask a question about this article…" required autocomplete="off" />
+      <button type="submit" class="btn-primary">
+        <span class="htmx-indicator spinner"></span>
+        <span>Ask</span>
+      </button>
+    </div>
+  </form>
+</div>

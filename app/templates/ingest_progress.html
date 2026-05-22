@@ -1,0 +1,36 @@
+<div id="ingest-progress"
+     {% if not stopped %}
+     hx-get="/ingest/status/{{ job_id }}"
+     hx-trigger="every 800ms"
+     hx-swap="outerHTML"
+     {% endif %}>
+  <div class="progress-panel">
+    <div class="progress-title">Processing article</div>
+    {% if stopped %}
+    <div class="step" style="color:#c0392b;">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      {{ stop_message }}
+    </div>
+    {% else %}
+    {% for step in steps_done %}
+    <div class="step done">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      {{ step }}
+    </div>
+    {% endfor %}
+    {% if current %}
+    <div class="step active">
+      <div class="spinner spinner-sm"></div>
+      {{ current }}
+    </div>
+    {% if "summary" in current.lower() or "llm" in current.lower() %}
+    <div class="step-note">Summarising with a local LLM on CPU — the slowest step, usually 30–60 s&hellip;</div>
+    {% endif %}
+    {% endif %}
+    {% endif %}
+  </div>
+</div>

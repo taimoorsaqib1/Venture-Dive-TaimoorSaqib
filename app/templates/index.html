@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Wiki RAG Chat</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://unpkg.com/htmx.org@2.0.3" crossorigin="anonymous"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      max-width: 780px; margin: 0 auto; padding: 2.75rem 1.25rem 5rem;
+      color: #0f172a; line-height: 1.6;
+      background: #f0f4ff;
+      background-image:
+        radial-gradient(ellipse at 20% 0%, rgba(37,99,235,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 100%, rgba(14,165,233,0.06) 0%, transparent 55%);
+      min-height: 100vh;
+    }
+
+    /* ── Header ────────────────────────────────────────────── */
+    .app-header { display: flex; align-items: center; gap: 0.875rem; margin-bottom: 0.4rem; }
+    .logo-wrap {
+      width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;
+      background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(37,99,235,0.38);
+    }
+    h1 {
+      font-size: 1.65rem; font-weight: 800; letter-spacing: -0.025em;
+      background: linear-gradient(120deg, #1e3a8a 0%, #2563eb 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .tagline { color: #64748b; font-size: 0.95rem; margin-bottom: 2rem; }
+
+    /* ── Ingest card ────────────────────────────────────────── */
+    .card {
+      background: #fff; border: 1px solid #dbeafe;
+      border-radius: 16px; padding: 1.375rem;
+      box-shadow: 0 4px 20px rgba(15,23,42,0.07), 0 1px 3px rgba(15,23,42,0.04);
+      position: relative; overflow: hidden;
+    }
+    .card::before {
+      content: ''; position: absolute; inset: 0 0 auto 0; height: 3px;
+      background: linear-gradient(90deg, #2563eb, #0ea5e9);
+    }
+    .ingest-row { display: flex; gap: 0.625rem; align-items: stretch; }
+    .input-wrap { position: relative; flex: 1; }
+    .input-wrap .input-icon {
+      position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%);
+      pointer-events: none; stroke: #94a3b8;
+    }
+    .ingest-row input[type="url"] {
+      width: 100%; padding: 0.7rem 0.875rem 0.7rem 2.35rem;
+      font-size: 0.95rem; border: 1.5px solid #e2e8f0; border-radius: 10px;
+      outline: none; background: #f8fafc; color: #0f172a;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .ingest-row input[type="url"]:focus {
+      border-color: #2563eb; background: #fff;
+      box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+    }
+    .ingest-row input[type="url"]::placeholder { color: #94a3b8; }
+
+    /* ── Buttons ────────────────────────────────────────────── */
+    .btn-primary {
+      padding: 0.7rem 1.3rem; font-size: 0.95rem; font-weight: 600;
+      border: 0; border-radius: 10px; cursor: pointer; white-space: nowrap;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff; display: flex; align-items: center; gap: 0.45rem;
+      box-shadow: 0 2px 8px rgba(37,99,235,0.32);
+      transition: opacity 0.15s, transform 0.1s, box-shadow 0.15s;
+    }
+    .btn-primary:hover:not(:disabled) {
+      opacity: 0.91; transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(37,99,235,0.42);
+    }
+    .btn-primary:active:not(:disabled) { transform: translateY(0); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; transform: none; }
+
+    /* ── Spinner ────────────────────────────────────────────── */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+      border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+      animation: spin 0.65s linear infinite;
+    }
+    .spinner-sm {
+      width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
+      border: 2px solid rgba(37,99,235,0.2); border-top-color: #2563eb;
+      animation: spin 0.65s linear infinite;
+    }
+    .htmx-indicator { display: none; }
+    .htmx-request .htmx-indicator { display: flex; }
+    .htmx-request.htmx-indicator { display: flex; }
+
+    /* ── Progress panel ─────────────────────────────────────── */
+    .progress-panel {
+      margin-top: 1.5rem; padding: 1.125rem 1.375rem;
+      background: #fff; border: 1px solid #dbeafe; border-radius: 14px;
+      box-shadow: 0 3px 14px rgba(15,23,42,0.06);
+      display: flex; flex-direction: column; gap: 0.45rem;
+      position: relative; overflow: hidden;
+    }
+    .progress-panel::before {
+      content: ''; position: absolute; inset: 0 0 auto 0; height: 3px;
+      background: linear-gradient(90deg, #2563eb, #0ea5e9);
+    }
+    .progress-title {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.09em; color: #94a3b8; margin-bottom: 0.2rem;
+    }
+    .step { display: flex; align-items: center; gap: 0.65rem; font-size: 0.915rem; padding: 0.15rem 0; }
+    .step.done { color: #059669; }
+    .step.done svg { stroke: #059669; flex-shrink: 0; }
+    .step.active { color: #2563eb; font-weight: 500; }
+    .step-note { font-size: 0.77rem; color: #94a3b8; padding-left: 1.7rem; margin-top: -0.15rem; font-style: italic; }
+
+    /* ── Summary + chat card ────────────────────────────────── */
+    #summary-panel { margin-top: 1.5rem; }
+    .summary-box {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(15,23,42,0.07), 0 1px 3px rgba(15,23,42,0.04);
+      overflow: hidden; position: relative;
+    }
+    .summary-box::before {
+      content: ''; position: absolute; inset: 0 0 auto 0; height: 3px;
+      background: linear-gradient(90deg, #059669, #0ea5e9, #2563eb);
+    }
+    .summary-header { padding: 1.375rem 1.5rem 0.875rem; }
+    .summary-box h2 {
+      font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em;
+      color: #0f172a; margin-bottom: 0.5rem;
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+    }
+    .summary-meta {
+      display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+      font-size: 0.79rem; color: #64748b;
+    }
+    .summary-meta a { color: #2563eb; text-decoration: none; }
+    .summary-meta a:hover { text-decoration: underline; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.2rem;
+      font-size: 0.7rem; padding: 0.2rem 0.55rem;
+      background: #fef3c7; color: #92400e;
+      border-radius: 20px; border: 1px solid #fde68a; font-weight: 600;
+    }
+    .chunk-badge {
+      display: inline-flex; align-items: center; gap: 0.2rem;
+      font-size: 0.7rem; padding: 0.2rem 0.55rem;
+      background: #eff6ff; color: #2563eb;
+      border-radius: 20px; border: 1px solid #bfdbfe; font-weight: 500;
+    }
+    .summary-body {
+      padding: 0.875rem 1.5rem 1.375rem;
+      font-size: 0.95rem; color: #334155; line-height: 1.75;
+      border-top: 1px solid #f1f5f9;
+    }
+
+    /* ── Chat divider label ─────────────────────────────────── */
+    .chat-divider {
+      background: #f8fafc; border-top: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0; padding: 0.55rem 1.5rem;
+    }
+    .chat-label {
+      display: flex; align-items: center; gap: 0.45rem;
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.09em; color: #64748b;
+    }
+    .chat-label svg { stroke: #94a3b8; flex-shrink: 0; }
+
+    /* ── Chat log ───────────────────────────────────────────── */
+    #chat-log {
+      max-height: 520px; overflow-y: auto; scroll-behavior: smooth;
+      display: flex; flex-direction: column; gap: 1rem;
+      padding: 1.125rem 1.5rem;
+    }
+    #chat-log::-webkit-scrollbar { width: 4px; }
+    #chat-log::-webkit-scrollbar-track { background: transparent; }
+    #chat-log::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
+    #chat-log::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+    .chat-empty {
+      text-align: center; padding: 1.25rem 1rem;
+      color: #94a3b8; font-size: 0.875rem; line-height: 1.65;
+    }
+    .chat-empty svg { display: block; margin: 0 auto 0.5rem; stroke: #cbd5e1; }
+
+    /* ── Chat messages ──────────────────────────────────────── */
+    .chat-msg { font-size: 0.935rem; }
+    .q-bubble {
+      display: block; background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 10px 10px 10px 3px; padding: 0.55rem 0.9rem;
+      color: #1e40af; font-size: 0.9rem; line-height: 1.5; margin-bottom: 0.5rem;
+    }
+    .a-bubble {
+      display: block; white-space: pre-wrap; color: #1e293b; line-height: 1.75;
+      background: #f8fafc; border: 1px solid #e2e8f0;
+      border-radius: 3px 10px 10px 10px; padding: 0.65rem 0.9rem;
+    }
+    .chat-msg.refused .q-bubble { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .chat-msg.refused .a-bubble { color: #92400e; font-style: italic; background: #fffbeb; border-color: #fde68a; }
+
+    /* ── Chat form ──────────────────────────────────────────── */
+    #chat-form {
+      border-top: 1px solid #e2e8f0; padding: 1rem 1.5rem;
+      background: #f8fafc;
+    }
+    .chat-input-row { display: flex; gap: 0.5rem; }
+    .chat-input-row input[type="text"] {
+      flex: 1; padding: 0.68rem 0.9rem; font-size: 0.95rem;
+      border: 1.5px solid #e2e8f0; border-radius: 10px;
+      outline: none; background: #fff; color: #0f172a;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .chat-input-row input[type="text"]:focus {
+      border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
+    }
+    .chat-input-row input[type="text"]::placeholder { color: #94a3b8; }
+
+    /* ── Error ──────────────────────────────────────────────── */
+    .error {
+      display: flex; align-items: flex-start; gap: 0.6rem;
+      color: #991b1b; padding: 0.875rem 1rem; margin-top: 1rem;
+      border: 1px solid #fecaca; background: #fff5f5;
+      border-radius: 10px; font-size: 0.93rem;
+    }
+    .error svg { flex-shrink: 0; margin-top: 2px; stroke: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="app-header">
+    <div class="logo-wrap">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+      </svg>
+    </div>
+    <h1>Wiki RAG Chat</h1>
+  </div>
+  <p class="tagline">Paste a Wikipedia article URL — the app will summarise it and let you chat with its contents. Answers are grounded only in the article.</p>
+
+  <div class="card">
+    <form id="ingest-form"
+          hx-post="/ingest"
+          hx-target="#summary-panel"
+          hx-swap="innerHTML"
+          hx-indicator="#ingest-form"
+          hx-disabled-elt="find button">
+      <div class="ingest-row">
+        <div class="input-wrap">
+          <svg class="input-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+          </svg>
+          <input type="url" name="url" placeholder="https://en.wikipedia.org/wiki/…" required />
+        </div>
+        <button type="submit" class="btn-primary">
+          <span class="htmx-indicator spinner"></span>
+          <span>Ingest Article</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div id="summary-panel"></div>
+</body>
+</html>
